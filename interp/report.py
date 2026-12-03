@@ -41,12 +41,29 @@ def pole_lines(tok, tokens, vals, idx, T, show, before, after):
     return lines
 
 
+def pick_neurons(
+    meta: dict, n: int, seed: int, neurons: list[str] | None, extra: list[str] | None = None
+) -> list[tuple[int, int]]:
+    """Explicit layer/neuron strings if given, otherwise n random neurons plus any `extra` ones you chose.
+
+    The same seed gives the same random neurons in report.py and heldout.py, so you can score the neurons
+    you have already read.
+    """
+    parse = lambda items: [tuple(map(int, s.split("/"))) for s in items or []]
+    if neurons:
+        return parse(neurons)
+    rng = random.Random(seed)
+    picks = [(rng.randrange(meta["n_layers"]), rng.randrange(meta["n_neurons"])) for _ in range(n)]
+    return sorted(set(picks) | set(parse(extra)))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="Qwen/Qwen3-0.6B")
     p.add_argument("--results", default="results")
     p.add_argument("--n", type=int, default=20, help="number of random neurons")
-    p.add_argument("--neurons", nargs="*", help="specific neurons as layer/neuron")
+    p.add_argument("--neurons", nargs="*", help="only these neurons, as layer/neuron")
+    p.add_argument("--extra", nargs="*", help="neurons you chose, added to the random ones, as layer/neuron")
     p.add_argument("--show", type=int, default=12, help="contexts shown per pole")
     p.add_argument("--before", type=int, default=24)
     p.add_argument("--after", type=int, default=4)
@@ -60,13 +77,7 @@ def main():
     T = meta["seq_len"]
     tok = AutoTokenizer.from_pretrained(args.model)
 
-    if args.neurons:
-        picks = [tuple(map(int, s.split("/"))) for s in args.neurons]
-    else:
-        rng = random.Random(args.seed)
-        picks = sorted(
-            (rng.randrange(meta["n_layers"]), rng.randrange(meta["n_neurons"])) for _ in range(args.n)
-        )
+    picks = pick_neurons(meta, args.n, args.seed, args.neurons, args.extra)
 
     out = [
         f"# Neuron report: {meta['model']}",

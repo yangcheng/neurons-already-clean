@@ -41,14 +41,21 @@ def pick_device() -> tuple[str, torch.dtype]:
     return "cpu", torch.float32
 
 
-def build_sequences(tok, dataset: str, config: str | None, seq_len: int, n_seqs: int) -> torch.Tensor:
-    """Stream documents, concatenate them with EOS between docs, and cut into fixed-length chunks."""
+def build_sequences(
+    tok, dataset: str, config: str | None, seq_len: int, n_seqs: int, skip_docs: int = 0, text_field: str = "text"
+) -> torch.Tensor:
+    """Stream documents, concatenate them with EOS between docs, and cut into fixed-length chunks.
+
+    skip_docs skips that many documents first (heldout.py uses it to get text the main run never saw).
+    """
     ds = load_dataset(dataset, name=config, split="train", streaming=True)
+    if skip_docs:
+        ds = ds.skip(skip_docs)
     buf: list[int] = []
     seqs: list[list[int]] = []
     pbar = tqdm(total=n_seqs, desc="tokenizing")
     for ex in ds:
-        buf.extend(tok(ex["text"])["input_ids"])
+        buf.extend(tok(ex[text_field])["input_ids"])
         buf.append(tok.eos_token_id)
         while len(buf) >= seq_len and len(seqs) < n_seqs:
             seqs.append(buf[:seq_len])

@@ -8,6 +8,7 @@ dependencies = [
     "transformers>=4.51",
     "datasets>=3.0",
     "tqdm",
+    "anthropic>=2.14.0",
 ]
 
 [build-system]
