@@ -48,7 +48,8 @@ def main():
     flat = d["tokens"].reshape(-1).long()
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model)
-    out_norm = torch.stack([l.mlp.down_proj.weight.float().norm(dim=0) for l in model.model.layers])  # [L, N]
+    with torch.no_grad():  # without this every layer's float copy is kept alive for autograd
+        out_norm = torch.stack([l.mlp.down_proj.weight.float().norm(dim=0).cpu() for l in model.model.layers])  # [L, N]
 
     cands = []
     for pole, key, sign in (("+", "pos", 1), ("-", "neg", -1)):

@@ -102,8 +102,9 @@ uv run --env-file .env python -m interp.autointerp --model Qwen/Qwen3-0.6B --bud
 For each pole, Claude writes an explanation and a label from the top 20 contexts. A second, separate call sees
 only the explanation and 16 held-out contexts with one token marked, and says where the neuron fires. Half of
 the quiet examples use the same token as a firing example, so naming the token is not enough. The score is
-balanced accuracy; guessing gives 50%. Needs `ANTHROPIC_API_KEY` in `.env` (git-ignored). 40 poles cost about
-$0.92 with `claude-opus-5-5`; `--judge` picks another model, `--dry-run` prints the prompts without calling
+balanced accuracy; guessing gives 50%. Needs `ANTHROPIC_API_KEY` in `.env` (git-ignored). The judge is
+`claude-sonnet-5-5` by default. 40 poles cost about $0.92 with `claude-opus-5-5`, and Sonnet is half that
+price per token; `--judge` picks another model, `--dry-run` prints the prompts without calling
 the API, and re-running skips finished poles.
 
 Output: `results/Qwen--Qwen3-0.6B/autointerp.md` (table) and `autointerp.jsonl` (every test item and answer).
@@ -175,6 +176,17 @@ Runs on the Mac for Qwen3-0.6B (about 2 minutes per neuron). Output: `ablation.m
 uv run python -m interp.ablate --model Qwen/Qwen3-0.6B
 ```
 
+For Qwen3-32B run it on Modal (about an hour on an A100-80GB), after `--script heldout`. Upload
+`autointerp.jsonl` first if you want the explanations in the table:
+
+```bash
+uvx modal volume put interp-results results/Qwen--Qwen3-32B/autointerp.jsonl Qwen--Qwen3-32B/autointerp.jsonl
+```
+
+```bash
+uvx modal run --detach modal_app.py --gpu A100-80GB --script ablate --args "--model Qwen/Qwen3-32B --batch-size 16"
+```
+
 `interp.specific` picks strong, very specific neurons by rule (one token, or one next token, in 90% of top
 contexts). Collect their held-out activations with the list it prints, then ablate them:
 
@@ -190,6 +202,43 @@ uv run python -m interp.heldout --model Qwen/Qwen3-0.6B --name specific --neuron
 uv run python -m interp.ablate --model Qwen/Qwen3-0.6B --heldout specific
 ```
 
+### Before and after, as text
+
+`interp.demo` shows the same thing in words: the model's next-token guesses and what it writes with one
+neuron normal, muted, and reversed (activation × −1). The defaults are L24/N2290 of Qwen3-0.6B, which fires
+just before "://". Takes about a minute on the Mac. Output: `demo_L24_N2290.md`.
+
+```bash
+uv run python -m interp.demo --model Qwen/Qwen3-0.6B --neuron 24/2290 --expect "://"
+```
+
+For another neuron pass `--prompts` (text ending right where the neuron fires) and `--expect` (how a normal
+continuation starts).
+
+### The whole ablation story in one run
+
+`interp.story` runs pick → held-out → ablate → demo in one process, so a big model is loaded once. For
+Qwen3-32B on Modal (`--per-group 2` gives 12 neurons):
+
+```bash
+uvx modal run --detach modal_app.py --gpu A100-80GB --script story --args "--model Qwen/Qwen3-32B --batch-size 16 --per-group 2"
+```
+
+Inkling 2 Mini has its own version, `interp.story_moe`, because its neurons live inside experts:
+
+```bash
+uvx modal run --detach modal_inkling.py --script story_moe --args "--per-group 2"
+```
+
+## 6. Error bars and outliers
+
+No model and no API calls: bootstrap intervals for every neuron-versus-random-direction score, and a check of
+whether the random directions that score well are one neuron in disguise. Output: `results/stats.md`.
+
+```bash
+uv run python -m interp.stats
+```
+
 ## Files
 
 - `interp/collect.py`: hooks the input to each layer's `down_proj` (that input *is* the neuron activations) and keeps a
@@ -200,4 +249,7 @@ uv run python -m interp.ablate --model Qwen/Qwen3-0.6B --heldout specific
 - `interp/control.py`: random-direction control, same file format as a real run.
 - `interp/ablate.py`: mutes one neuron and measures the loss change where it fires.
 - `interp/specific.py`: picks very specific neurons by rule.
+- `interp/demo.py`: what the model writes with one neuron normal, muted and reversed.
+- `interp/story.py`, `interp/story_moe.py`: pick, record, mute and show in one run (dense models; Inkling 2 Mini).
+- `interp/stats.py`: error bars and outlier check for the scores.
 - `interp/report.py`: turns `acts.pt` into Markdown, one context per sequence, with the activating token marked ⟦like this⟧.

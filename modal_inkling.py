@@ -10,6 +10,9 @@ Usage:
     # smoke test: 100K tokens
     uvx modal run modal_inkling.py --args "--n-tokens 100000 --batch-size 128"
 
+    # ablation story: pick specific neurons, mute them, show before/after text (interp.story_moe)
+    uvx modal run modal_inkling.py --script story_moe --args "--per-group 2"
+
     # download, then read neurons locally
     uvx modal volume get interp-results thinkingmachines--Inkling-2-Mini results/
     uv run python -m interp.report --model thinkingmachines/Inkling-2-Mini --n 20
@@ -46,23 +49,25 @@ hf_secrets = [modal.Secret.from_local_environ(["HF_TOKEN"])] if os.environ.get("
     secrets=hf_secrets,
     timeout=6 * 60 * 60,
 )
-def collect(argv: list[str]):
+def collect(argv: list[str], script: str = "collect_moe"):
+    import importlib
     import sys
 
-    from interp import collect_moe as c
-
-    sys.argv = ["interp.collect_moe", *argv, "--out", "/results"]
+    results.reload()  # see files written by earlier runs
+    sys.argv = [f"interp.{script}", *argv, "--out" if script == "collect_moe" else "--results", "/results"]
     try:
-        c.main()
+        importlib.import_module(f"interp.{script}").main()
     finally:
         results.commit()
         hf_cache.commit()
 
 
 @app.local_entrypoint()
-def main(args: str = "", gpu: str = "A100-80GB"):
+def main(args: str = "", gpu: str = "A100-80GB", script: str = "collect_moe"):
+    if script not in ("collect_moe", "story_moe"):
+        raise SystemExit("--script must be collect_moe or story_moe")
     argv = shlex.split(args)
-    if "--out" in argv:
-        raise SystemExit("--out is set by modal_inkling.py (results go to the interp-results volume)")
+    if "--out" in argv or "--results" in argv:
+        raise SystemExit("the results folder is set by modal_inkling.py (the interp-results volume)")
     fn = collect if gpu == "A100-80GB" else collect.with_options(gpu=gpu)
-    fn.remote(argv)
+    fn.remote(argv, script)

@@ -16,6 +16,12 @@ Usage (Modal CLI via uvx; no install needed):
     # held-out activations for a few neurons (interp.heldout), after the main run of that model
     uvx modal run modal_app.py --gpu A100-80GB --script heldout --args "--model Qwen/Qwen3-32B --batch-size 16"
 
+    # ablation story for a big model: pick specific neurons, mute them, show before/after text (interp.story)
+    uvx modal run modal_app.py --gpu A100-80GB --script story --args "--model Qwen/Qwen3-32B --batch-size 16"
+
+    # ablation of the random-sample neurons in heldout.pt (interp.ablate), after --script heldout
+    uvx modal run modal_app.py --gpu A100-80GB --script ablate --args "--model Qwen/Qwen3-32B --batch-size 16"
+
     # download results, then read neurons locally
     uvx modal volume get interp-results Qwen--Qwen3-0.6B results/
     uv run python -m interp.report --model Qwen/Qwen3-0.6B --n 20
@@ -68,8 +74,8 @@ def collect(argv: list[str], script: str = "collect"):
 
 @app.local_entrypoint()
 def main(args: str = "", gpu: str = "L4", script: str = "collect"):
-    if script not in ("collect", "heldout", "control"):
-        raise SystemExit("--script must be collect, heldout or control")
+    if script not in ("collect", "heldout", "control", "story", "ablate"):
+        raise SystemExit("--script must be collect, heldout, control, story or ablate")
     argv = shlex.split(args)
     if "--out" in argv or "--results" in argv:
         raise SystemExit("the results folder is set by modal_app.py (the interp-results volume)")
